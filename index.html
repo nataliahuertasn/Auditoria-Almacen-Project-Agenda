@@ -22,6 +22,8 @@
     D7  Los BOM existentes conservan sus valores: editar un código no los modifica.
     D8  Reporte de una sola hoja: consolidado arriba y detalle debajo, con una fila por solicitud. Muestra las solicitudes
         recibidas en el periodo y las anteriores que tuvieron una modificación en el periodo.
+    D10 Crear un código exige el código SAP y el pantallazo de la transacción; luego el solicitante aprueba o pide
+        cambios. La solicitud, la creación, la aprobación y las modificaciones quedan en el timeline del código.
     D9  SAP Movement solo admite dígitos, se guarda como texto y es obligatorio para marcar el check de SAP.
         Las entregas antiguas quedan vacías y se pueden completar, incluso en BOM cerrados.
 -->
@@ -113,6 +115,18 @@ table.t .r{text-align:right}
 .st.Pending{background:var(--warn-l);color:var(--warn)}
 .st.Sent,.st.Requested,.st.SAP{background:var(--primary-l);color:var(--primary-d)}
 .st.Delivered{background:var(--warn-l);color:var(--warn)}
+.st.AwaitingApproval{background:#efedff;color:#5e35b1}
+.drop{display:flex;align-items:center;gap:12px;border:1.5px dashed #9e9e9e;border-radius:6px;padding:14px;cursor:pointer;color:var(--muted);font-size:13px}
+.drop:hover{border-color:var(--primary)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.drop.has{border-style:solid;border-color:var(--primary);color:var(--text)}
+.drop img{width:72px;height:48px;object-fit:cover;border-radius:3px;border:1px solid var(--line)}
+.evbig{display:block;width:100%;border:1px solid var(--line);border-radius:4px;margin:4px 0 16px}
+.evthumb{display:block;width:180px;margin-top:8px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;overflow:hidden}
+.evthumb:hover{border-color:var(--primary)}
+.evthumb img{display:block;width:100%}
+.tdot.k-req{background:#00acc1}.tdot.k-created{background:#1976d2}.tdot.k-approved{background:#2eaf4f}.tdot.k-changes{background:#fb8c00}.tdot.k-rejected{background:#e53935}.tdot.k-mod{background:#8e24aa}.tdot.k-modok{background:#5e35b1}
 .st.Rejected{background:var(--danger-l);color:#b71c1c}
 .st.ModificationRequested{background:var(--primary-l);color:var(--primary-d)}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
@@ -285,8 +299,10 @@ const money=n=>'COP '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumF
 
 /* ---------- Datos ficticios (relativos a hoy para que el mes actual siempre tenga información) ---------- */
 const NOW=new Date();
-const cur=(back,h=9,m=0)=>new Date(NOW.getFullYear(),NOW.getMonth(),Math.max(1,NOW.getDate()-back),h,m);
-const mon=(off,day,h=9,m=0)=>new Date(NOW.getFullYear(),NOW.getMonth()+off,day,h,m);
+/* Los datos de ejemplo se anclan a hoy; en los primeros 7 días del mes, al último día del mes anterior */
+const BASE=NOW.getDate()>=8?NOW:new Date(NOW.getFullYear(),NOW.getMonth(),0,18,0);
+const cur=(back,h=9,m=0)=>new Date(BASE.getFullYear(),BASE.getMonth(),BASE.getDate()-back,h,m);
+const mon=(off,day,h=9,m=0)=>new Date(BASE.getFullYear(),BASE.getMonth()+off,day,h,m);
 
 const USERS=[
   {id:'u1',name:'Carolina Ruiz',role:'Stockroom',canEdit:true},
@@ -304,7 +320,7 @@ const codes=[
   {id:'c3',paCode:'PA-01302',sapCode:'90004133',description:'ANGLE 2X2 IN ANODIZED',color:'Clear',alloy:'6061',uom:'UN',quantity:60,requestedBy:'Laura Mendoza',requestedAt:cur(2,9,5),createdAt:cur(2,14,25),status:'Approved',notes:'Group 3 facade'},
   {id:'c4',paCode:'PA-01305',sapCode:'90004140',description:'ALUMINUM SHEET 3MM',color:'Mill Finish',alloy:'5052',uom:'M2',quantity:45,requestedBy:'Andrés Pineda',requestedAt:cur(2,11,30),createdAt:cur(1,8,50),status:'Approved',notes:''},
   {id:'c5',paCode:'PA-01266',sapCode:'90003790',description:'ACM PANEL 4MM',color:'White',alloy:'3003',uom:'M2',quantity:300,requestedBy:'Laura Mendoza',requestedAt:mon(-3,14,10,0),createdAt:mon(-3,15,9,20),status:'Approved',notes:'Podium level'},
-  {id:'c6',paCode:'PA-01311',sapCode:'',description:'EPDM GASKET 12MM BLACK',color:'Black',alloy:'',uom:'M',quantity:500,requestedBy:'Laura Mendoza',requestedAt:cur(1,8,20),createdAt:null,status:'Pending',notes:'Awaiting SAP creation'},
+  {id:'c6',paCode:'PA-01311',sapCode:'90004150',description:'EPDM GASKET 12MM BLACK',color:'Black',alloy:'',uom:'M',quantity:500,requestedBy:'Laura Mendoza',requestedAt:cur(1,8,20),createdAt:cur(0,8,40),status:'Awaiting Approval',notes:''},
   {id:'c7',paCode:'PA-01312',sapCode:'',description:'SILICONE SEALANT GRAY',color:'Gray',alloy:'',uom:'UN',quantity:48,requestedBy:'Andrés Pineda',requestedAt:cur(0,7,55),createdAt:null,status:'Pending',notes:''},
   {id:'c8',paCode:'PA-01299',sapCode:'',description:'SS 304 SCREW 1/4 X 1',color:'',alloy:'304',uom:'UN',quantity:1000,requestedBy:'Andrés Pineda',requestedAt:cur(3,15,40),createdAt:null,status:'Rejected',notes:'Already exists in SAP as 90002215'},
   /* Varias solicitudes del mismo usuario el mismo día: cada una es un registro aparte */
@@ -349,6 +365,26 @@ const boms=[
     items:[{index:1,code:'3977-121-1-1',codeId:'c4',description:'90004140 ALUMINUM SHEET 3MM',total:12,remaining:12,store:'1152',cost:176940,notes:'',deliveries:[]}]}
 ];
 
+/* DECISIÓN D10: flujo de creación del código. Stockroom carga el código SAP con el pantallazo obligatorio de la
+   transacción y el solicitante lo aprueba o pide cambios. Todo queda en el timeline del código */
+function sampleEvidence(c){
+  const t=(x,y,s,w,fill)=>`<text x='${x}' y='${y}' font-family='Arial' font-size='${s}' font-weight='${w||'normal'}' fill='${fill||'#333'}'>`;
+  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360' viewBox='0 0 640 360'><rect width='640' height='360' fill='#eef1f5'/><rect width='640' height='36' fill='#3a4b5c'/>${t(16,24,15,'bold','#fff')}Material Master · Create</text><rect x='24' y='56' width='592' height='254' fill='#fff' stroke='#c5ccd6'/>${t(44,96,14)}Material</text>${t(200,96,14,'bold','#111')}${esc(c.sapCode)}</text>${t(44,130,14)}Description</text>${t(200,130,14,'normal','#111')}${esc(c.description)}</text>${t(44,164,14)}Base unit</text>${t(200,164,14,'normal','#111')}${esc(c.uom)}</text>${t(44,198,14)}Created on</text>${t(200,198,14,'normal','#111')}${fmtDate(c.createdAt)}</text><rect x='44' y='240' width='552' height='40' fill='#e8f5e9' stroke='#81c784'/>${t(60,266,14,'bold','#2e7d32')}Material ${esc(c.sapCode)} created</text>${t(220,340,11,'normal','#8a8a8a')}Sample image for the mockup</text></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}
+codes.forEach(c=>{
+  c.flow=[];
+  if(c.createdAt){
+    c.createdBy='Carolina Ruiz'; c.evidence=sampleEvidence(c);
+    c.flow.push({k:'created',status:'Code Created',by:c.createdBy,at:c.createdAt,note:`SAP code ${c.sapCode} · SAP screenshot attached`,img:c.evidence});
+    if(c.status!=='Awaiting Approval'){
+      c.approvedBy=c.requestedBy; c.approvedAt=new Date(c.createdAt.getTime()+30*6e4);
+      c.flow.push({k:'approved',status:'Approved by Requester',by:c.approvedBy,at:c.approvedAt,note:''});
+    }
+  }
+  if(c.status==='Rejected') c.flow.push({k:'rejected',status:'Rejected',by:'Carolina Ruiz',at:new Date(c.requestedAt.getTime()+3*36e5),note:c.notes});
+});
+
 /* ---------- Estado ---------- */
 /* El enlace normal muestra los códigos; con ?view=bom muestra solo los BOM con SAP Movement */
 const BOM_VIEW=new URLSearchParams(location.search).get('view')==='bom';
@@ -391,7 +427,7 @@ function pageView(){
 }
 
 function codesView(){
-  const statuses=['All','Pending','Approved','Modification Requested','Rejected'];
+  const statuses=['All','Pending','Awaiting Approval','Approved','Modification Requested','Rejected'];
   const rows=codes.filter(c=>S.statusFilter==='All'||c.status===S.statusFilter)
     .sort((a,b)=>S.sortAsc?a.requestedAt-b.requestedAt:b.requestedAt-a.requestedAt);
   return `<div class="bar"><span class="sp"></span>
@@ -419,12 +455,83 @@ function codeRow(c){
 /* Acciones del menú ⋯. DECISIÓN D2 y D3: con una solicitud pendiente la opción queda deshabilitada */
 function codeActions(c){
   const list=[{label:'View',act:'view',v:c.id}];
-  if(c.status==='Pending') list.push({label:'Edit',act:'existing'},{label:'Delete',act:'existing'});
-  /* La opción sale en todas las filas; solo se activa si el código existe y no tiene una solicitud pendiente */
-  const blocked=!c.sapCode?'Available once the code is created':pendingOf(c.id)?'This code already has a pending modification request':'';
+  if(c.status==='Pending'){
+    list.push(S.user.canEdit?{label:'Create Code',act:'createCode',v:c.id}:{label:'Create Code',disabled:true,title:'Only the Stockroom role can create codes'});
+    list.push({label:'Edit',act:'existing'},{label:'Delete',act:'existing'});
+  }
+  if(c.status==='Awaiting Approval')
+    list.push(S.user.name===c.requestedBy?{label:'Approve Code',act:'approveCode',v:c.id}:{label:'Approve Code',disabled:true,title:`Only the requester (${c.requestedBy}) can approve this code`});
+  /* DECISIÓN D2 y D3: solo se modifica un código aprobado y sin otra solicitud pendiente */
+  const blocked=!c.approvedAt?'Available once the requester approves the code':pendingOf(c.id)?'This code already has a pending modification request':'';
   list.push(blocked?{label:'Modification Requested',disabled:true,title:blocked}:{label:'Modification Requested',act:'request',v:c.id});
-  if(reqsOf(c.id).length) list.push({label:'Modification History',act:'history',v:c.id});
+  list.push({label:'Timeline',act:'codeTimeline',v:c.id});
   return list;
+}
+/* Creación del código por Stockroom: código SAP + pantallazo obligatorio */
+let EV=null, CT=[];
+function createCodeModal(c){
+  EV=null;
+  const back=[...c.flow].reverse().find(e=>e.k==='changes');
+  openModal(`${mHead('Create Code')}<form id="fCreate" data-v="${c.id}" novalidate><div class="mb">
+    <div class="info"><div><span class="l">Requested by:</span> ${esc(c.requestedBy)} · ${fmtDT(c.requestedAt)}</div><div><span class="l">Description:</span> ${esc(c.description)}</div>
+      ${back?`<div><span class="l">Changes requested by ${esc(back.by)}:</span> ${esc(back.note)}</div>`:''}</div>
+    <label class="fl"><span>SAP Code <span class="req-star">*</span></span><input id="fSap" inputmode="numeric" maxlength="15" autocomplete="off" value="${esc(c.lastSap||'')}" data-autofocus><div class="err" id="eSap"></div></label>
+    <span class="lg">SAP transaction screenshot <span class="req-star">*</span></span>
+    <label class="drop" id="evDrop"><input type="file" id="fEv" accept="image/*"><span id="evText">Click to upload the screenshot (PNG or JPG, up to 5 MB)</span></label>
+    <div class="err" id="eEv"></div>
+  </div><div class="mf"><button type="button" class="btn text" data-act="modalClose">Cancel</button><button class="btn">Create and Send for Approval</button></div></form>`);
+}
+function saveCreate(form){
+  const c=codeOf(form.dataset.v), sap=$('#fSap').value.trim(), dup=codes.find(x=>x.id!==c.id&&x.sapCode===sap);
+  const eSap=!sap?'The SAP code is required.':dup?`Already used by ${dup.paCode}.`:'';
+  setErr('eSap',eSap); setErr('eEv',EV?'':'The SAP screenshot is required.');
+  if(eSap||!EV) return;
+  const now=new Date();
+  Object.assign(c,{sapCode:sap,createdAt:now,createdBy:S.user.name,evidence:EV.url,status:'Awaiting Approval'});
+  c.flow.push({k:'created',status:'Code Created',by:S.user.name,at:now,note:`SAP code ${sap} · Screenshot ${EV.name}`,img:EV.url});
+  closeModal(); render(); toast(`Code created and sent to ${c.requestedBy} for approval`);
+}
+/* Aprobación del solicitante */
+function approveModal(c){
+  openModal(`${mHead('Approve Code')}<form id="fApprove" data-v="${c.id}" novalidate><div class="mb">${codeInfo(c)}
+    <div class="info"><div><span class="l">Created by:</span> ${esc(c.createdBy)} · ${fmtDT(c.createdAt)}</div></div>
+    <span class="lg">SAP transaction screenshot</span>
+    <img class="evbig" src="${c.evidence}" alt="SAP transaction screenshot">
+    <label class="fl"><span>Comment (required to request changes)</span><textarea id="fApC" maxlength="500"></textarea><div class="err" id="eApC"></div></label>
+  </div><div class="mf"><button type="button" class="btn red" data-act="requestChanges" data-v="${c.id}">Request Changes</button><button class="btn">Approve</button></div></form>`,true);
+}
+function saveApprove(form){
+  const c=codeOf(form.dataset.v), now=new Date();
+  Object.assign(c,{status:'Approved',approvedBy:S.user.name,approvedAt:now});
+  c.flow.push({k:'approved',status:'Approved by Requester',by:S.user.name,at:now,note:$('#fApC').value.trim()});
+  closeModal(); render(); toast('Code approved');
+}
+function requestChanges(c){
+  const note=$('#fApC').value.trim();
+  setErr('eApC',note?'':'Explain what must change.');
+  if(!note) return;
+  c.flow.push({k:'changes',status:'Changes Requested',by:S.user.name,at:new Date(),note});
+  Object.assign(c,{lastSap:c.sapCode,sapCode:'',createdAt:null,createdBy:'',evidence:null,status:'Pending'});
+  closeModal(); render(); toast('Code sent back to Stockroom');
+}
+/* Timeline del código: solicitud, creación con pantallazo, aprobación y modificaciones */
+function codeTimeline(c){
+  const ev=[{k:'req',status:'Requested',by:c.requestedBy,at:c.requestedAt,note:`${c.description} · ${c.quantity} ${c.uom}`},...c.flow];
+  reqsOf(c.id).forEach(r=>{
+    ev.push({k:'mod',status:'Modification Requested',by:r.requestedBy,at:r.requestedAt,note:`${r.details} · Reason: ${r.reason}`});
+    if(r.status==='Completed') ev.push({k:'modok',status:'Modification Completed',by:r.completedBy,at:r.completedAt,note:r.changes.map(x=>`${x.field}: ${x.from||'(empty)'} → ${x.to||'(empty)'}`).join('; ')});
+    if(r.status==='Rejected') ev.push({k:'rejected',status:'Modification Rejected',by:r.completedBy,at:r.completedAt,note:r.rejectReason});
+  });
+  CT=ev.sort((a,b)=>a.at-b.at);
+  openModal(`${mHead('Code Timeline')}<div class="mb">${codeInfo(c)}<ul class="tl">${CT.map((e,i)=>`<li>
+      <span class="tdot k-${e.k}"></span>
+      <div><b>${esc(e.status)}</b><span>${esc(e.by)}</span>${e.note?`<small>${esc(e.note)}</small>`:''}
+        ${e.img?`<button class="evthumb" data-act="evidence" data-v="${c.id}|${i}" title="Open SAP screenshot" aria-label="Open SAP screenshot"><img src="${e.img}" alt=""></button>`:''}</div>
+      <time>${fmtTL(e.at)}</time></li>`).join('')}</ul></div>`);
+}
+function evidenceModal(c,i){
+  openModal(`${mHead('SAP Transaction Screenshot')}<div class="mb">${codeInfo(c)}<img class="evbig" src="${CT[i].img}" alt="SAP transaction screenshot"></div>
+    <div class="mf"><button class="btn line" data-act="codeTimeline" data-v="${c.id}">Back to Timeline</button></div>`,true);
 }
 function modActions(r){
   const list=[{label:'View Details',act:'history',v:r.codeId,focus:r.id}];
@@ -446,7 +553,7 @@ function viewModal(c){
   const row=(l,v)=>`<p class="kv"><span class="l">${l}:</span> ${esc(v)||'<span class="muted">—</span>'}</p>`;
   openModal(`${mHead('Code Request')}<div class="mb"><div class="hitem">
     ${row('Date',fmtDT(c.requestedAt))}${row('Created By',c.requestedBy)}${row('Description',c.description)}${row('Status',c.status)}
-    ${row('Code',c.sapCode)}${row('Code Creation Date',fmtDT(c.createdAt))}${row('Notes',c.notes)}
+    ${row('Code',c.sapCode)}${row('Code Creation Date',fmtDT(c.createdAt))}${row('Created By',c.createdBy)}${row('Approved By',c.approvedBy?`${c.approvedBy} · ${fmtDT(c.approvedAt)}`:'')}${row('Notes',c.notes)}
   </div></div><div class="mf"><button class="btn" data-act="modalClose">Close</button></div>`);
 }
 
@@ -670,9 +777,9 @@ const REP={from:'',to:'',view:null,picking:false};
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const isoToDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
 function reportModal(){
-  REP.from=iso(new Date(NOW.getFullYear(),NOW.getMonth(),1));
-  REP.to=iso(new Date(NOW.getFullYear(),NOW.getMonth()+1,0));
-  REP.view=new Date(NOW.getFullYear(),NOW.getMonth(),1);
+  REP.from=iso(new Date(BASE.getFullYear(),BASE.getMonth(),1));
+  REP.to=iso(new Date(BASE.getFullYear(),BASE.getMonth()+1,0));
+  REP.view=new Date(BASE.getFullYear(),BASE.getMonth(),1);
   REP.picking=false;
   /* Se abre como desplegable debajo del botón Report, alineado a su borde derecho */
   const b=$('[data-act=report]').getBoundingClientRect();
@@ -721,7 +828,7 @@ function reportModel(r){
   });
   const count=(l,fn)=>l.filter(fn).length;
   return {rows,summary:[
-    ['Code Requests',received.length,count(received,c=>c.createdAt),count(received,c=>c.status==='Rejected'),count(received,c=>c.status==='Pending')],
+    ['Code Requests',received.length,count(received,c=>c.approvedAt),count(received,c=>c.status==='Rejected'),count(received,c=>['Pending','Awaiting Approval'].includes(c.status))],
     ['Modification Requests',mods.length,count(mods,m=>m.status==='Completed'),count(mods,m=>m.status==='Rejected'),count(mods,m=>m.status==='Pending')]
   ]};
 }
@@ -840,6 +947,11 @@ const actions={
   statusPick(v){S.statusFilter=v;S.statusMenu=false;render();},
   modFilter(v){S.modFilter=v;render();},
   report(){reportModal();},
+  createCode(v){if(S.user.canEdit)createCodeModal(codeOf(v));},
+  approveCode(v){const c=codeOf(v);if(S.user.name===c.requestedBy)approveModal(c);},
+  requestChanges(v){requestChanges(codeOf(v));},
+  codeTimeline(v){codeTimeline(codeOf(v));},
+  evidence(v){const [id,i]=v.split('|');evidenceModal(codeOf(id),Number(i));},
   itemRequest(v){const [b,n]=v.split('|'),i=boms.find(x=>x.id===b).items.find(x=>x.index==n);i.requestedBy=S.user.name;i.requestedAt=new Date();render();toast('Item requested to Stockroom');},
   timeline(v){timelineModal(boms.find(b=>b.id===v));},
   rowMenu(v,el){rowMenu(v,el);},
@@ -885,14 +997,25 @@ document.addEventListener('submit',e=>{
   if(f.id==='fEdit') saveEdit(f);
   if(f.id==='fRej') saveReject(f);
   if(f.id==='fRep') downloadReport();
+  if(f.id==='fCreate') saveCreate(f);
+  if(f.id==='fApprove') saveApprove(f);
 });
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.matches('[data-f]')) refreshDiff();
   if(t.matches('[data-mov]')) t.value=t.value.replace(/\D/g,'');
+  if(t.id==='fSap') t.value=t.value.replace(/\D/g,'');
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='fEv'){
+    const file=t.files[0]; if(!file) return;
+    if(!/^image\//.test(file.type)){ setErr('eEv','Upload an image file.'); return; }
+    if(file.size>5e6){ setErr('eEv','The image must be under 5 MB.'); return; }
+    const rd=new FileReader();
+    rd.onload=()=>{ EV={name:file.name,url:rd.result}; setErr('eEv',''); $('#evDrop').classList.add('has'); $('#evText').innerHTML=`<img src="${rd.result}" alt=""><b>${esc(file.name)}</b>`; };
+    rd.readAsDataURL(file); return;
+  }
   if(t.id==='viewAs'){S.user=USERS.find(u=>u.id===t.value);render();return;}
   if(t.matches('[data-mov]')){
     const d=delivery(t.dataset.mov);
