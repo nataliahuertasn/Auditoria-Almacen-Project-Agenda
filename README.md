@@ -11,7 +11,7 @@ Abra `index.html` en el navegador (doble clic). Necesita internet para cargar la
 ## Qué muestra
 
 - **Code Request:** lista de códigos, botón *Report* y menú ⋯ en Actions con View, Edit, Delete, Modification Requested y Modification History según el estado.
-- **Creación del código:** Stockroom usa *Create Code* (menú ⋯) para cargar el código SAP y el pantallazo obligatorio de la transacción. El código queda en *Awaiting Approval* hasta que el solicitante lo aprueba o pide cambios. Todo queda en el *Timeline* del código.
+- **Aprobación del código:** en Pending, Almacén usa *Approve* (menú ⋯) para cargar el código SAP y el pantallazo obligatorio de la transacción, o *Reject* con un motivo. Una aprobación queda en *Awaiting Requester Approval* hasta que el solicitante la confirma con *Approve Code*. Todo queda en el *Timeline* del código.
 - **Modification Requests (pestaña nueva):** solicitudes con estado Pending, Completed o Rejected, edición del código con vista previa de cambios y detalle de auditoría.
 - **Report:** calendario para elegir el rango, por defecto el mes actual, y descarga de un Excel con el consolidado arriba y el detalle debajo.
 - **Viewing as (encabezado):** cambia de usuario para probar permisos. Solo el rol Stockroom edita o rechaza solicitudes.
