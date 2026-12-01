@@ -126,6 +126,12 @@ table.t .r{text-align:right}
 .evthumb{display:block;width:180px;margin-top:8px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;overflow:hidden}
 .evthumb:hover{border-color:var(--primary)}
 .evthumb img{display:block;width:100%}
+.doccard{display:flex;align-items:center;gap:10px;margin:8px 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;color:var(--text);text-decoration:none;max-width:420px}
+.doccard:hover{border-color:var(--primary)}
+.doccard svg.i{color:var(--primary)}
+.doccard span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doccard b{color:var(--primary);font-size:12px;text-transform:uppercase}
+.drop svg.i{width:32px;height:32px;color:var(--primary)}
 .tdot.k-req{background:#00acc1}.tdot.k-created{background:#1976d2}.tdot.k-approved{background:#2eaf4f}.tdot.k-rejected{background:#e53935}.tdot.k-mod{background:#8e24aa}.tdot.k-modok{background:#5e35b1}
 .st.Rejected{background:var(--danger-l);color:#b71c1c}
 .st.ModificationRequested{background:var(--primary-l);color:var(--primary-d)}
@@ -471,24 +477,30 @@ function codeActions(c){
 }
 /* Aprobación de Almacén: código SAP + pantallazo obligatorio de la transacción */
 let EV=null, CT=[];
+/* Evidencia de SAP: foto o documento */
+const EV_ACCEPT='image/*,.pdf,.doc,.docx,.xls,.xlsx';
+const docLink=(name,url)=>`<a class="doccard" href="${url}" download="${esc(name)}" target="_blank" rel="noopener">${ic('file')}<span>${esc(name)}</span><b>Open</b></a>`;
 function createCodeModal(c){
   EV=null;
   openModal(`${mHead('Approve Code Request')}<form id="fCreate" data-v="${c.id}" novalidate><div class="mb">
     <div class="info"><div><span class="l">Requested by:</span> ${esc(c.requestedBy)} · ${fmtDT(c.requestedAt)}</div><div><span class="l">Description:</span> ${esc(c.description)}</div></div>
     <label class="fl"><span>SAP Code <span class="req-star">*</span></span><input id="fSap" inputmode="numeric" maxlength="15" autocomplete="off" data-autofocus><div class="err" id="eSap"></div></label>
-    <span class="lg">SAP transaction screenshot <span class="req-star">*</span></span>
-    <label class="drop" id="evDrop"><input type="file" id="fEv" accept="image/*"><span id="evText">Click to upload the screenshot (PNG or JPG, up to 5 MB)</span></label>
+    <label class="fl"><span>Notes</span><textarea id="fNotes" maxlength="500"></textarea></label>
+    <span class="lg">SAP evidence: photo or document <span class="req-star">*</span></span>
+    <label class="drop" id="evDrop"><input type="file" id="fEv" accept="${EV_ACCEPT}"><span id="evText">Click to upload a photo or document (PNG, JPG, PDF, Word or Excel, up to 5 MB)</span></label>
     <div class="err" id="eEv"></div>
   </div><div class="mf"><button type="button" class="btn text" data-act="modalClose">Cancel</button><button class="btn">Approve</button></div></form>`);
 }
 function saveCreate(form){
   const c=codeOf(form.dataset.v), sap=$('#fSap').value.trim(), dup=codes.find(x=>x.id!==c.id&&x.sapCode===sap);
   const eSap=!sap?'The SAP code is required.':dup?`Already used by ${dup.paCode}.`:'';
-  setErr('eSap',eSap); setErr('eEv',EV?'':'The SAP screenshot is required.');
+  setErr('eSap',eSap); setErr('eEv',EV?'':'The SAP evidence is required.');
   if(eSap||!EV) return;
-  const now=new Date();
-  Object.assign(c,{sapCode:sap,createdAt:now,createdBy:S.user.name,evidence:EV.url,status:'Awaiting Requester Approval'});
-  c.flow.push({k:'created',status:'Approved by Stockroom',by:S.user.name,at:now,note:`SAP code ${sap} · Screenshot ${EV.name}`,img:EV.url});
+  const now=new Date(), notes=$('#fNotes').value.trim();
+  /* Las notas de Almacén se guardan aparte de las notas del solicitante */
+  Object.assign(c,{sapCode:sap,createdAt:now,createdBy:S.user.name,approvalNotes:notes,evidence:EV.url,evidenceName:EV.name,evidenceIsImg:EV.isImg,status:'Awaiting Requester Approval'});
+  c.flow.push({k:'created',status:'Approved by Stockroom',by:S.user.name,at:now,note:`SAP code ${sap} · Evidence ${EV.name}${notes?` · Notes: ${notes}`:''}`,
+    img:EV.isImg?EV.url:null,doc:EV.isImg?null:{name:EV.name,url:EV.url}});
   closeModal(); render(); toast(`Approved. Sent to ${c.requestedBy} for approval`);
 }
 function rejectCodeModal(c){
@@ -509,8 +521,9 @@ function saveRejectCode(form){
 function approveModal(c){
   openModal(`${mHead('Approve Code')}<form id="fApprove" data-v="${c.id}" novalidate><div class="mb">${codeInfo(c)}
     <div class="info"><div><span class="l">Approved by Stockroom:</span> ${esc(c.createdBy)} · ${fmtDT(c.createdAt)}</div></div>
-    <span class="lg">SAP transaction screenshot</span>
-    <img class="evbig" src="${c.evidence}" alt="SAP transaction screenshot">
+    ${c.approvalNotes?`<div class="info"><div><span class="l">Stockroom notes:</span> ${esc(c.approvalNotes)}</div></div>`:''}
+    <span class="lg">SAP evidence</span>
+    ${c.evidenceIsImg===false?docLink(c.evidenceName,c.evidence):`<img class="evbig" src="${c.evidence}" alt="SAP evidence">`}
   </div><div class="mf"><button type="button" class="btn text" data-act="modalClose">Cancel</button><button class="btn">Approve</button></div></form>`,true);
 }
 function saveApprove(form){
@@ -531,7 +544,7 @@ function codeTimeline(c){
   openModal(`${mHead('Code Timeline')}<div class="mb">${codeInfo(c)}<ul class="tl">${CT.map((e,i)=>`<li>
       <span class="tdot k-${e.k}"></span>
       <div><b>${esc(e.status)}</b><span>${esc(e.by)}</span>${e.note?`<small>${esc(e.note)}</small>`:''}
-        ${e.img?`<button class="evthumb" data-act="evidence" data-v="${c.id}|${i}" title="Open SAP screenshot" aria-label="Open SAP screenshot"><img src="${e.img}" alt=""></button>`:''}</div>
+        ${e.img?`<button class="evthumb" data-act="evidence" data-v="${c.id}|${i}" title="Open SAP evidence" aria-label="Open SAP evidence"><img src="${e.img}" alt=""></button>`:''}${e.doc?docLink(e.doc.name,e.doc.url):''}</div>
       <time>${fmtTL(e.at)}</time></li>`).join('')}</ul></div>`);
 }
 function evidenceModal(c,i){
@@ -558,7 +571,7 @@ function viewModal(c){
   const row=(l,v)=>`<p class="kv"><span class="l">${l}:</span> ${esc(v)||'<span class="muted">—</span>'}</p>`;
   openModal(`${mHead('Code Request')}<div class="mb"><div class="hitem">
     ${row('Date',fmtDT(c.requestedAt))}${row('Created By',c.requestedBy)}${row('Description',c.description)}${row('Status',c.status)}
-    ${row('Code',c.sapCode)}${row('Code Creation Date',fmtDT(c.createdAt))}${row('Created By',c.createdBy)}${row('Approved By',c.approvedBy?`${c.approvedBy} · ${fmtDT(c.approvedAt)}`:'')}${row('Notes',c.notes)}
+    ${row('Code',c.sapCode)}${row('Code Creation Date',fmtDT(c.createdAt))}${row('Created By',c.createdBy)}${row('Stockroom Notes',c.approvalNotes)}${row('Approved By',c.approvedBy?`${c.approvedBy} · ${fmtDT(c.approvedAt)}`:'')}${row('Notes',c.notes)}
   </div></div><div class="mf"><button class="btn" data-act="modalClose">Close</button></div>`);
 }
 
@@ -1016,11 +1029,14 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='fEv'){
     const file=t.files[0]; if(!file) return;
-    if(!/^image\//.test(file.type)){ setErr('eEv','Upload an image file.'); return; }
-    if(file.size>5e6){ setErr('eEv','The image must be under 5 MB.'); return; }
-    const rd=new FileReader();
-    rd.onload=()=>{ EV={name:file.name,url:rd.result}; setErr('eEv',''); $('#evDrop').classList.add('has'); $('#evText').innerHTML=`<img src="${rd.result}" alt=""><b>${esc(file.name)}</b>`; };
-    rd.readAsDataURL(file); return;
+    const isImg=/^image\//.test(file.type), isDoc=/\.(pdf|docx?|xlsx?)$/i.test(file.name);
+    if(!isImg&&!isDoc){ setErr('eEv','Upload a photo (PNG, JPG) or a document (PDF, Word, Excel).'); return; }
+    if(file.size>5e6){ setErr('eEv','The file must be under 5 MB.'); return; }
+    const show=url=>{ EV={name:file.name,url,isImg}; setErr('eEv',''); $('#evDrop').classList.add('has');
+      $('#evText').innerHTML=`${isImg?`<img src="${url}" alt="">`:ic('file')}<b>${esc(file.name)}</b>`; };
+    if(isImg){ const rd=new FileReader(); rd.onload=()=>show(rd.result); rd.readAsDataURL(file); }
+    else show(URL.createObjectURL(file));
+    return;
   }
   if(t.id==='viewAs'){S.user=USERS.find(u=>u.id===t.value);render();return;}
   if(t.matches('[data-mov]')){
